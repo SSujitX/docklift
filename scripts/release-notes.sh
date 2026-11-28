@@ -32,13 +32,11 @@ if [[ -n "$prev" ]]; then
   range="${prev}..HEAD"
 fi
 
-# Oldest -> newest so the release reads from the last tag to this one.
+# Grouped by conventional-commit type ("### Features", "### Bug Fixes", ...), each
+# line "- **scope:** subject ([sha](link))", oldest -> newest inside a group.
 # Markdown links so SHAs are clickable in the GitHub Release UI and on docklift.dev.
 entries="$(git log "$range" --no-merges --reverse --pretty=format:'%H%x09%h%x09%s' \
-  | awk -F '\t' -v url="$REPO_URL" '
-      $3 ~ /^chore\(release\):/ { next }
-      { printf "- %s ([%s](%s/commit/%s))\n", $3, $2, url, $1 }
-    ')"
+  | awk -F '\t' -v url="$REPO_URL" -f scripts/release-notes.awk)"
 if [[ -z "$entries" ]]; then
   echo "No commits since ${prev:-the first commit}: nothing to release." >&2
   exit 1

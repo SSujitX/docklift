@@ -24,7 +24,7 @@ Push to master → CI + Install green → Actions → "Release" (bump, dry_run) 
 4. **Reject duplicate tag**: fails if `vX.Y.Z` exists locally or on origin. With `current` this means
    "VERSION is already released": bump it, or commit a new `VERSION` first.
 5. **Sync version copies**: `scripts/sync-version.sh` (see below).
-6. **Build release notes and CHANGELOG**: `scripts/release-notes.sh vX.Y.Z NOTES_FILE` lists every
+6. **Build release notes and CHANGELOG**: `scripts/release-notes.sh vX.Y.Z NOTES_FILE` groups every
    non-merge commit since the previous `v*` tag (oldest first, earlier `chore(release):` commits left
    out) as `- subject ([sha](commit link))`. It writes the GitHub Release body (`## What's Changed`
    + **Full Changelog** compare link) and adds `## [X.Y.Z](compare link) (YYYY-MM-DD)` with the same
@@ -50,7 +50,7 @@ sections by hand; fix wording in a later commit if needed.
 |------|---------|
 | `VERSION` | **Version source of truth** |
 | `scripts/sync-version.sh` | `sync` (default) writes `VERSION` into every copy; `check` fails on drift (CI runs it) |
-| `scripts/release-notes.sh` | Release notes + `CHANGELOG.md` section from the git log since the previous tag |
+| `scripts/release-notes.sh` | Release notes + `CHANGELOG.md` section from the git log since the previous tag, grouped by commit type (`scripts/release-notes.awk`) |
 | `.github/workflows/release.yml` | Manual **Release** (`bump`, `dry_run`) + Docs |
 | `.github/workflows/install.yml` | Install smoke matrix (`fresh`, `from-release`; the `fresh` cell also runs `tests/e2e`) |
 | `.github/workflows/ci.yml` | Go, contract suite, frontend, shell checks (incl. `sync-version.sh check`), image build + smoke test |
