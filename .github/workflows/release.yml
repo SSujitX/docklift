@@ -286,7 +286,8 @@ jobs:
           docker buildx imagetools inspect "$REF"
           index=$(docker buildx imagetools inspect "$REF" --format '{{json .Manifest}}')
           for arch in amd64 arm64; do
-            grep -q "\"architecture\":\"${arch}\"" <<<"$index" \
+            # imagetools prints indented JSON: "architecture": "amd64"
+            grep -Eq "\"architecture\": *\"${arch}\"" <<<"$index" \
               || { echo "::error::$REF has no linux/$arch image" >&2; exit 1; }
           done
           # The amd64 image on this runner reports the release version
