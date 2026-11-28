@@ -129,15 +129,43 @@ function releaseVersionPoller() {
   }
 }
 
+// The star count comes straight from GitHub's public API, which allows 60 requests an hour
+// per IP address. Remember it in the browser so a reload does not spend a request, and keep
+// showing the last known count when GitHub refuses (rate limit) or is unreachable.
+const STARS_KEY = "docklift_github_stars";
+const STARS_FRESH_MS = 6 * 60 * 60 * 1000;
+
+function readStoredStars(): { count: number; at: number } | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STARS_KEY) ?? "null");
+    if (typeof raw?.count === "number" && typeof raw?.at === "number") return raw;
+  } catch {
+    // Unreadable or blocked storage: fall through to the network.
+  }
+  return null;
+}
+
 export function loadStars(): Promise<number | null> {
   if (cachedStars !== null) return Promise.resolve(cachedStars);
+  const stored = readStoredStars();
+  if (stored && Date.now() - stored.at < STARS_FRESH_MS) {
+    cachedStars = stored.count;
+    return Promise.resolve(cachedStars);
+  }
   starsRequest ??= fetch("https://api.github.com/repos/SSujitX/docklift")
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
-      cachedStars = data?.stargazers_count ?? null;
-      return cachedStars;
+      const count = typeof data?.stargazers_count === "number" ? data.stargazers_count : null;
+      if (count === null) return stored?.count ?? null;
+      cachedStars = count;
+      try {
+        localStorage.setItem(STARS_KEY, JSON.stringify({ count, at: Date.now() }));
+      } catch {
+        // Storage full or blocked: the count still shows for this visit.
+      }
+      return count;
     })
-    .catch(() => null);
+    .catch(() => stored?.count ?? null);
   return starsRequest;
 }
 
