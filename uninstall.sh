@@ -73,12 +73,21 @@ ui_dur() {
     fi
 }
 
+# ui_cols: terminal width into UI_COLS. Call it directly, not in $(…): bash
+# refreshes COLUMNS itself after a child exits (checkwinsize), in this shell only.
+# Never stty: the stty of uutils coreutils (Ubuntu 25.10 and later) writes the
+# terminal settings back even for "stty size", and under "curl … | sudo bash" the
+# script is a background job of sudo's terminal, so that write stopped every
+# process of the install (SIGTTOU) before the first spinner frame.
 ui_cols() {
     local c
-    c=$( { stty size </dev/tty; } 2>/dev/null | awk '{print $2}') || true
+    shopt -s checkwinsize 2>/dev/null || true
+    (:)
+    c=${COLUMNS:-}
+    case "$c" in ''|0|*[!0-9]*) c=$(tput cols 2>/dev/null) || true ;; esac
     case "$c" in ''|0|*[!0-9]*) c=80 ;; esac
     [ "$c" -ge 30 ] || c=30
-    printf '%s' "$c"
+    UI_COLS=$c
 }
 
 ui_ok()   { printf '    %s%s%s %s\n' "$GREEN" "$UI_MARK_OK" "$NC" "$*"; }
@@ -200,7 +209,7 @@ ui_run() {
     "$@" </dev/null >>"$UI_LOG" 2>&1 &
     UI_PID=$!
     if [ "$UI_FANCY" = 1 ]; then
-        cols=$(ui_cols); max=$((cols - 7))
+        ui_cols; cols=$UI_COLS; max=$((cols - 7))
         printf '\033[?25l'
     else
         printf '    %s...' "$label"
