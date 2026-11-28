@@ -11,14 +11,18 @@ set -euo pipefail
 # docklift-nginx containers and the docklift-frontend image are removed once
 # the new backend is healthy.
 #
-#   curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+#   curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 #   ... | sudo bash -s -- v=3.0.2          # pin a release instead of the latest
 #
 # Environment:
 #   DOCKLIFT_VERSION      release to upgrade to (default: latest GitHub release)
 #   DOCKLIFT_INSTALL_DIR  install location (default /opt/docklift)
 #   DOCKLIFT_CI_LOCAL     "true": upgrade to the commit checked out in the current
-#                         directory (a git clone) instead of GitHub (CI and testing)
+#                         directory (a git clone) instead of GitHub (CI and testing);
+#                         always builds the image from source
+#   DOCKLIFT_BUILD_FROM_SOURCE  "1": build the image on this server even when the
+#                         release has a prebuilt one (ghcr.io/ssujitx/docklift)
+#   DOCKLIFT_NO_SWAP      "1": no temporary swap file for a source build on a small host
 
 # git checkout replaces this file while it runs; bash reads scripts
 # incrementally, so run from a private copy when started from a file.
@@ -653,6 +657,79 @@ swap_containers() {
     remove_obsolete_containers && docker compose up -d --remove-orphans
 }
 
+# Prebuilt image of a release: the Release workflow pushes
+# ghcr.io/ssujitx/docklift:X.Y.Z for linux/amd64 and linux/arm64. It is pulled
+# and tagged docklift-backend, the image docker-compose.yml runs, so compose
+# starts it without a build (and a later "docker compose build" still replaces
+# it with a local build). Anything wrong (package private or missing, registry
+# not reachable, no image for this architecture, a release older than the
+# prebuilt images) falls back to building from source.
+# DOCKLIFT_BUILD_FROM_SOURCE=1 always builds from source.
+RELEASE_IMAGE_REPO="ghcr.io/ssujitx/docklift"
+RELEASE_IMAGE_STATUS=""
+
+# Runs under ui_run. Writes "ok" to $RELEASE_IMAGE_STATUS once REF is pulled,
+# reports version WANT and is tagged docklift-backend; otherwise the reason.
+# Never fails itself: a missing image is not a failed step.
+release_image_pull() {
+    local ref=$1 want=$2 out rc=0 got
+    if command -v timeout >/dev/null 2>&1; then
+        out=$(timeout 900 docker pull -q "$ref" 2>&1) || rc=$?
+    else
+        out=$(docker pull -q "$ref" 2>&1) || rc=$?
+    fi
+    printf '%s\n' "$out"
+    if [ "$rc" -ne 0 ]; then
+        [ "$rc" -eq 124 ] && out="docker pull timed out"
+        printf '%s\n' "$out" | sed 's/^Error response from daemon: //' | grep -v '^[[:space:]]*$' \
+            | tail -n 1 | cut -c1-120 >"$RELEASE_IMAGE_STATUS" || true
+        return 0
+    fi
+    got=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$ref" 2>/dev/null) || got=""
+    if [ "$got" != "$want" ]; then
+        echo "the image reports version '$got', not $want" >"$RELEASE_IMAGE_STATUS"
+        docker rmi "$ref" >/dev/null 2>&1 || true
+        return 0
+    fi
+    if ! docker tag "$ref" docklift-backend; then
+        echo "docker tag failed" >"$RELEASE_IMAGE_STATUS"
+        return 0
+    fi
+    # Untag only: docklift-backend keeps the image, as after a local build
+    docker rmi "$ref" >/dev/null 2>&1 || true
+    echo ok >"$RELEASE_IMAGE_STATUS"
+    return 0
+}
+
+# release_image_use TAG: 0 when the prebuilt image of release TAG (vX.Y.Z) is
+# now docklift-backend, so no build is needed; 1 = build from source (with a
+# one-line note why, except for a target that is not a release tag).
+release_image_use() {
+    local tag=$1 ver ref why=""
+    case "${DOCKLIFT_BUILD_FROM_SOURCE:-}" in
+        1|true|yes)
+            ui_info "DOCKLIFT_BUILD_FROM_SOURCE=${DOCKLIFT_BUILD_FROM_SOURCE}: building the image from source."
+            return 1
+            ;;
+    esac
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+    ver=${tag#v}
+    ref="$RELEASE_IMAGE_REPO:$ver"
+    if ! docker compose config --images 2>/dev/null | grep -qx docklift-backend; then
+        ui_info "This release's docker-compose.yml does not run docklift-backend: building from source."
+        return 1
+    fi
+    RELEASE_IMAGE_STATUS=$(mktemp "${TMPDIR:-/tmp}/docklift-image.XXXXXX") || return 1
+    ui_run "Checking for the prebuilt image $ref" release_image_pull "$ref" "$ver" || true
+    why=$(head -n 1 "$RELEASE_IMAGE_STATUS" 2>/dev/null) || why=""
+    rm -f "$RELEASE_IMAGE_STATUS"
+    if [ "$why" = ok ]; then
+        return 0
+    fi
+    ui_info "No prebuilt image for $tag (${why:-unknown error}): building from source instead."
+    return 1
+}
+
 # Normalize to GitHub tag form (vX.Y.Z). Empty means resolve latest release.
 normalize_release_tag() {
     local raw="$1"
@@ -693,7 +770,7 @@ echo -e "  ${YELLOW}${BOLD}⬆ UPGRADE MODE${NC}\n"
 
 if [ ! -d "$INSTALL_DIR" ] || [ ! -f "$INSTALL_DIR/docker-compose.yml" ]; then
     echo -e "  ${RED}Error: Docklift not found at $INSTALL_DIR${NC}"
-    echo -e "  ${DIM}Run the install script first: curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash${NC}"
+    echo -e "  ${DIM}Run the install script first: curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash${NC}"
     exit 1
 fi
 for cmd in docker git tar; do
@@ -849,7 +926,7 @@ ui_run "Fetching ${TARGET_TAG:-latest master}" fetch_code
 
 NEW_VERSION=$(read_version)
 if [ "$OLD_VERSION" = "$NEW_VERSION" ]; then
-    ui_info "➞ Already on version: $NEW_VERSION (rebuilding)"
+    ui_info "➞ Already on version: $NEW_VERSION (reinstalling)"
 else
     ui_info "➞ Upgrading: $OLD_VERSION → $NEW_VERSION"
 fi
@@ -863,14 +940,20 @@ mkdir -p \
   "$INSTALL_DIR/nginx-proxy/certbot/www" \
   "$INSTALL_DIR/nginx-proxy/certbot/conf"
 
-# Step 3: Build while nginx-proxy keeps serving user app domains
-ui_step "Building Docklift"
-ui_swap_ensure
-if ! ui_run "Building the Docklift image (a few minutes)" docker compose build; then
-    rollback_upgrade
-    exit 1
+# Step 3: The new image (prebuilt for a release, else built here) while
+# nginx-proxy keeps serving user app domains. tag_running_images already kept
+# the running one as docklift-backend:pre-upgrade for the rollback.
+ui_step "Getting the new Docklift image"
+if [ "$TARGET_TAG" != "local" ] && release_image_use "$TARGET_TAG"; then
+    ui_ok "Using the prebuilt image for $TARGET_TAG (no build)"
+else
+    ui_swap_ensure
+    if ! ui_run "Building the Docklift image (a few minutes)" docker compose build; then
+        rollback_upgrade
+        exit 1
+    fi
+    ui_ram_hint
 fi
-ui_ram_hint
 # The proxy and certbot images are pinned in docker-compose.yml; fetch the
 # pinned tags now so the container swap below never waits on (or fails at) a pull.
 if ! ui_run "Pulling nginx-proxy and certbot images" docker compose pull nginx-proxy certbot; then

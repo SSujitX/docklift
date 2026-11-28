@@ -392,10 +392,19 @@ else
     echo -e "${YELLOW}Are you sure you want to continue? (y/N)${NC}"
     # curl … | sudo bash: stdin is the script itself, so ask the terminal
     response=""
+    asked=0
     if [ -t 0 ]; then
-        read -r response
+        read -r response && asked=1
     elif { : </dev/tty; } 2>/dev/null; then
-        read -r response </dev/tty
+        # Some sudo versions (sudo-rs before 0.2.9, Ubuntu 25.10) refuse the read
+        # with an I/O error when the script is piped in.
+        { read -r response </dev/tty; } 2>/dev/null && asked=1
+    fi
+    if [ "$asked" -eq 0 ]; then
+        echo "Could not read an answer from this terminal. Nothing was removed."
+        echo "To uninstall without the question, add -y:"
+        echo "  curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/uninstall.sh | sudo bash -s -- -y"
+        exit 1
     fi
     if [[ ! "$response" =~ ^([yY][eE][sS]|[yY])$ ]]; then
         echo "Aborted."
@@ -427,7 +436,7 @@ docklift_containers() {
 
 docklift_images() {
     docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |
-        awk '$0 ~ /^(docklift-|dl-)/ && $0 !~ /<none>/'
+        awk '$0 ~ /^(docklift-|dl-|ghcr\.io\/ssujitx\/docklift:)/ && $0 !~ /<none>/'
 }
 
 docklift_volumes() {

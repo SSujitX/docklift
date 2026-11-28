@@ -501,7 +501,7 @@ echo -e "  ${BOLD}Starting Development Installation${NC}\n"
 
 # Warning
 echo -e "  ${YELLOW}Warning: This installs the latest development code from master branch."
-echo -e "  For production use, run: curl -sSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash${NC}\n"
+echo -e "  For production use, run: curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash${NC}\n"
 
 ui_log_init /var/log/docklift-install.log
 echo -e "  ${DIM}Log: $UI_LOG${NC}"
@@ -592,7 +592,7 @@ echo -e "\n  ${GREEN}${BOLD}Development Installation Complete!${NC}\n  ${DIM}Bui
 if [ "${CI:-}" != "true" ]; then
     print_access_info
     echo -e "  ${YELLOW}${BOLD}Note:${NC} ${DIM}This is a development build. For updates, re-run this script.${NC}"
-    echo -e "  ${DIM}For stable releases, use: curl -sSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash${NC}\n"
+    echo -e "  ${DIM}For stable releases, use: curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash${NC}\n"
 else
     echo -e "  ${DIM}Version: $VERSION@$COMMIT | Build: $(format_time $BUILD_TIME)${NC}\n"
 fi
