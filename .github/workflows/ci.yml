@@ -169,6 +169,46 @@ jobs:
           forbid -rF 'docker image prune' server/internal --include='*.go' --exclude='*_test.go'
           forbid -rF 'docker system prune' server/internal --include='*.go' --exclude='*_test.go'
 
+  # The installer scripts on each supported distribution (scripts/test-distro.sh):
+  # bash and core-tool differences, and the terminal + sudo behaviour of a script
+  # that is piped in ("curl … | sudo bash"). Full installs are in the Install
+  # workflow. Add each new Ubuntu release here when it comes out.
+  distros:
+    name: Scripts on ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    # Rolling images change under us: report them, but do not block a release.
+    continue-on-error: ${{ matrix.rolling || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:20.04
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - ubuntu:25.10
+          - ubuntu:26.04
+          - debian:11
+          - debian:12
+          - debian:13
+          - rockylinux:9
+          - almalinux:10
+          - opensuse/leap:15
+          - alpine:3
+        include:
+          - image: fedora:latest
+            rolling: true
+          - image: archlinux:latest
+            rolling: true
+          - image: ubuntu:rolling
+            rolling: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: scripts/test-distro.sh in ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: docker run --rm -v "$PWD:/src:ro" "$IMAGE" sh /src/scripts/test-distro.sh
+
   docker:
     name: Docker image + Docker-gated tests
     runs-on: ubuntu-latest
