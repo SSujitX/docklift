@@ -241,6 +241,13 @@ ui_run() {
                 stage=$(tail -c +"$((off + 1))" "$UI_LOG" 2>/dev/null | tail -n 60 \
                     | grep -E '^#[0-9]+ \[[^]]+\] ' | tail -n 1 | tr -d '\r') || true
                 stage=${stage#\#* }
+                # No build step to show: the command's newest output line, so a
+                # slow step (apt waiting for a lock, a download) says what it is doing.
+                if [ -z "$stage" ]; then
+                    stage=$(tail -c +"$((off + 1))" "$UI_LOG" 2>/dev/null | tail -n 5 | tr '\r' '\n' \
+                        | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | LC_ALL=C tr -cd '[:print:]\n' \
+                        | grep -v '^[[:space:]]*$' | tail -n 1) || true
+                fi
             fi
             printf -v now '%(%s)T' -1; el=$((now - start))
             line="$label$UI_ELL $(printf '%d:%02d' $((el / 60)) $((el % 60)))"
