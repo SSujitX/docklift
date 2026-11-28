@@ -1,11 +1,20 @@
-# Manual release only. Run CI + Install on master first; this does not re-test.
+# Manual release. Refuses to start unless CI and Install passed for the commit
+# being released (scripts/release-ci-gate.sh; skip_ci_check for emergencies).
 # Bumps VERSION (or releases it as it is), syncs every copy of it
-# (scripts/sync-version.sh), adds the CHANGELOG.md section, commits
-# "chore(release): vX.Y.Z", tags vX.Y.Z, publishes the GitHub Release
-# "Docklift vX.Y.Z" (marked latest: install.sh / upgrade.sh pick it up), then
-# deploys Docs (changelog + Pages) in the same run.
+# (scripts/sync-version.sh), adds the CHANGELOG.md section, builds the image for
+# linux/amd64 + linux/arm64, commits "chore(release): vX.Y.Z", tags vX.Y.Z,
+# pushes the image to ghcr.io/ssujitx/docklift:X.Y.Z (+ latest), publishes the
+# GitHub Release "Docklift vX.Y.Z" with install.sh, upgrade.sh and uninstall.sh
+# attached (marked latest: install.sh / upgrade.sh pick it up), then deploys
+# Docs (changelog + Pages) in the same run.
+#
+# Jobs: release (gate, bump, build both platforms, commit + tag + push) →
+# image (push to GHCR, the only job with packages: write) → publish (GitHub
+# Release) → docs. A dry run stops after the build in "release". If image or
+# publish fails after the tag was pushed, use "Re-run failed jobs" on this run:
+# a new Release run would bump past the tag instead.
 name: Release
-run-name: "Release · ${{ inputs.bump }}${{ inputs.dry_run && ' (dry run)' || '' }} · ${{ github.ref_name }}"
+run-name: "Release · ${{ inputs.bump }}${{ inputs.dry_run && ' (dry run)' || '' }}${{ inputs.skip_ci_check && ' (CI check skipped)' || '' }} · ${{ github.ref_name }}"
 
 on:
   workflow_dispatch:
@@ -21,7 +30,12 @@ on:
           - current
         default: patch
       dry_run:
-        description: Bump + sync + notes only (no commit, tag, push, GitHub Release or Docs)
+        description: Gate + bump + sync + notes + image build only (no commit, tag, push, image push, GitHub Release or Docs)
+        required: false
+        type: boolean
+        default: false
+      skip_ci_check:
+        description: "Emergency only: release even if CI / Install did not pass for this commit"
         required: false
         type: boolean
         default: false
@@ -33,14 +47,24 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  IMAGE: ghcr.io/ssujitx/docklift
+  PLATFORMS: linux/amd64,linux/arm64
+  # Shared by the build in "release" and the push in "image", so the push
+  # reuses every layer instead of building again.
+  CACHE_SCOPE: docklift-release
+
 jobs:
   release:
-    name: Bump, tag, and publish release
+    name: Check CI, bump, build, tag
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     outputs:
       tag: ${{ steps.bump.outputs.tag }}
+      version: ${{ steps.bump.outputs.version }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - name: Require master
         if: github.ref != 'refs/heads/master'
@@ -55,6 +79,19 @@ jobs:
           # Pushes the release commit + tag. GH_TOKEN (PAT with repo scope) when
           # master is branch-protected; otherwise the workflow's GITHUB_TOKEN.
           token: ${{ secrets.GH_TOKEN || github.token }}
+
+      # Before anything changes: CI and Install must have passed for this exact
+      # commit (or, when its push only touched their paths-ignore, for the
+      # nearest earlier commit they ran on). See scripts/release-ci-gate.sh.
+      - name: Require green CI and Install
+        if: ${{ !inputs.skip_ci_check }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-ci-gate.sh "$(git rev-parse HEAD)" ci.yml install.yml
+
+      - name: CI check skipped
+        if: ${{ inputs.skip_ci_check }}
+        run: echo "::warning::skip_ci_check is on — releasing $(git rev-parse --short HEAD) without checking CI / Install."
 
       - name: Bump VERSION
         id: bump
@@ -115,12 +152,42 @@ jobs:
           set -euo pipefail
           notes_file="${RUNNER_TEMP}/release-notes.md"
           bash scripts/release-notes.sh "$TAG" "$notes_file"
-          echo "notes_file=$notes_file" >> "$GITHUB_OUTPUT"
+          # For the publish job (a job output; the file stays on this runner)
+          delim="NOTES_$(openssl rand -hex 16)"
+          {
+            echo "notes<<${delim}"
+            cat "$notes_file"
+            echo "${delim}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Show release diff
         run: |
           git status --short
           git diff
+
+      - name: Set up QEMU (arm64 runtime stage)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The working tree is exactly what the release commit will hold. Both
+      # platforms, no push (dry runs stop here); the layers go to the GitHub
+      # Actions cache for the push in the image job. The web and Go stages run
+      # on the runner's platform and cross-compile; only the runtime stage's
+      # apk add / railpack check runs under QEMU for arm64.
+      - name: Build image (linux/amd64, linux/arm64; no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: false
+          build-args: |
+            VERSION=${{ steps.bump.outputs.version }}
+          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
+          cache-to: type=gha,mode=max,scope=${{ env.CACHE_SCOPE }}
 
       - name: Commit, tag, and push
         if: ${{ !inputs.dry_run }}
@@ -138,23 +205,141 @@ jobs:
           # Atomic: if master moved since checkout, neither the commit nor the tag lands.
           git push --atomic origin "HEAD:refs/heads/${GITHUB_REF_NAME}" "refs/tags/${TAG}"
 
-      - name: Create GitHub Release
-        if: ${{ !inputs.dry_run }}
+  image:
+    name: Push image to GHCR
+    needs: [release]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - name: Image metadata
+        id: meta
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.bump.outputs.tag }}
-          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
+          VERSION: ${{ needs.release.outputs.version }}
         run: |
           set -euo pipefail
+          test "$(tr -d '[:space:]' < VERSION)" = "$VERSION" \
+            || { echo "::error::VERSION at the tag is not $VERSION" >&2; exit 1; }
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU (arm64 runtime stage)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # org.opencontainers.image.source links the package to this repository;
+      # install.sh / upgrade.sh compare org.opencontainers.image.version with
+      # the release they install. Labels go on each platform's image config,
+      # the index: annotations on the multi-arch index (what GHCR shows).
+      - name: Build and push ${{ env.IMAGE }}:${{ needs.release.outputs.version }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          build-args: |
+            VERSION=${{ needs.release.outputs.version }}
+          tags: |
+            ${{ env.IMAGE }}:${{ needs.release.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.url=https://docklift.dev
+            org.opencontainers.image.title=Docklift
+            org.opencontainers.image.description=Self-hosted Docker deployment platform (API, dashboard and terminal in one image)
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ needs.release.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.description=Self-hosted Docker deployment platform (API, dashboard and terminal in one image)
+            index:org.opencontainers.image.licenses=MIT
+            index:org.opencontainers.image.version=${{ needs.release.outputs.version }}
+            index:org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+          cache-from: type=gha,scope=${{ env.CACHE_SCOPE }}
+
+      - name: Check the pushed image
+        env:
+          REF: ${{ env.IMAGE }}:${{ needs.release.outputs.version }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "$REF"
+          index=$(docker buildx imagetools inspect "$REF" --format '{{json .Manifest}}')
+          for arch in amd64 arm64; do
+            grep -q "\"architecture\":\"${arch}\"" <<<"$index" \
+              || { echo "::error::$REF has no linux/$arch image" >&2; exit 1; }
+          done
+          # The amd64 image on this runner reports the release version
+          docker pull -q "$REF"
+          got=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$REF")
+          test "$got" = "$VERSION" || { echo "::error::image label version is '$got', not $VERSION" >&2; exit 1; }
+          docker run -d --name docklift-release -p 127.0.0.1:18080:8000 "$REF"
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:18080/api/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          health=$(curl -fsS http://127.0.0.1:18080/api/health)
+          echo "$health"
+          grep -q "\"version\":\"${VERSION}\"" <<<"$health" \
+            || { echo "::error::/api/health does not report $VERSION" >&2; exit 1; }
+          docker rm -f docklift-release >/dev/null
+
+  publish:
+    name: Publish GitHub Release
+    needs: [release, image]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      # install.sh, upgrade.sh and uninstall.sh of the tagged commit, so
+      # https://github.com/SSujitX/docklift/releases/latest/download/<script>
+      # is the script that shipped (and was tested) with the latest release.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+          NOTES: ${{ needs.release.outputs.notes }}
+        run: |
+          set -euo pipefail
+          notes_file="${RUNNER_TEMP}/release-notes.md"
+          printf '%s\n' "$NOTES" > "$notes_file"
+          test -s "$notes_file"
           gh release create "$TAG" \
             --title "Docklift ${TAG}" \
-            --notes-file "$NOTES_FILE" \
+            --notes-file "$notes_file" \
             --verify-tag \
-            --latest
+            --latest \
+            install.sh upgrade.sh uninstall.sh
 
   docs:
     name: Docs
-    needs: [release]
+    needs: [release, publish]
     if: ${{ !inputs.dry_run }}
     uses: ./.github/workflows/docs.yml
     with:

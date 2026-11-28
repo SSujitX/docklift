@@ -13,6 +13,9 @@ on:
       - "website/**"
       - ".github/workflows/docs.yml"
       - ".github/workflows/install.yml"
+  # Release requires a green CI run for the commit it releases; this runs CI on
+  # master when a push did not (a [skip ci] commit, a cancelled run).
+  workflow_dispatch:
 
 permissions:
   contents: read

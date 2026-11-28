@@ -134,4 +134,11 @@ jobs:
             echo "Health: \`$(curl -fsS http://127.0.0.1:8080/api/health 2>/dev/null || echo unavailable)\`"
             echo ""
             echo "Image: \`$(sudo docker image ls docklift-backend:latest --format '{{.Size}}' 2>/dev/null)\`"
+            # fresh (DOCKLIFT_CI_LOCAL) always builds; from-release pulls the
+            # release's ghcr.io image when it has a public one
+            if grep -q 'Using the prebuilt image' install_output.txt 2>/dev/null; then
+              echo "Installed image: prebuilt (ghcr.io/ssujitx/docklift)"
+            else
+              echo "Installed image: built from source"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
