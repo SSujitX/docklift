@@ -106,9 +106,9 @@ step fails it prints the last lines of that step's output and the full log
 bash (not in the URL):
 
 ```bash
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.3
 # or
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.3 bash
 ```
 
 `DOCKLIFT_INSTALL_DIR` changes the install directory. `DOCKLIFT_BUILD_FROM_SOURCE=1` builds the
@@ -266,7 +266,7 @@ Every tool call runs through the normal API with the token's permissions. See th
 ```bash
 curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 # a specific release:
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash -s -- v=3.0.3
 ```
 
 `upgrade.sh` snapshots the database and nginx confs, pulls the release's prebuilt image (or builds it

@@ -1,3 +1,23 @@
+## [3.0.3](https://github.com/SSujitX/docklift/compare/v3.0.2...v3.0.3) (2026-11-28)
+
+### Features
+
+- **scripts:** show the running step's latest output line, time out the Docker script download ([60c90f8](https://github.com/SSujitX/docklift/commit/60c90f8c006d63eebc23fe1d7f905b8eb4bcc442))
+- **scripts:** use the release's prebuilt image, build from source as fallback ([d774980](https://github.com/SSujitX/docklift/commit/d77498064df5f5fc69f48273bdccce8a237524bf))
+
+### Bug Fixes
+
+- **ui:** make the toast surface styles outrank the library defaults ([2110be5](https://github.com/SSujitX/docklift/commit/2110be579a0ba2db2738ac314119b95f96f439a0))
+- **scripts:** installer hung under curl | sudo bash on Ubuntu 25.10+ (stty stopped it) ([6fb6f49](https://github.com/SSujitX/docklift/commit/6fb6f49841b16e30c4d9b17a0bc576e922aea5ed))
+
+### Documentation
+
+- install from the latest release's scripts, document the prebuilt image ([f7a924a](https://github.com/SSujitX/docklift/commit/f7a924a403e47f0ba26a7ff4d000f96de97eb67a))
+
+### Build and CI
+
+- **ci(release):** publish a multi-arch image and the scripts with each release, require green CI ([3d17a68](https://github.com/SSujitX/docklift/commit/3d17a6867c49dd9673e9502f0ee494d0a6613fa9))
+
 ## [3.0.2](https://github.com/SSujitX/docklift/compare/v3.0.1...v3.0.2) (2026-11-28)
 
 ### Features

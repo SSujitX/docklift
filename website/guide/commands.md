@@ -23,12 +23,12 @@ curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.
 
 ```bash
 # Fresh install — pin a release (argv)
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.3
 ```
 
 ```bash
 # Same pin via env
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.3 bash
 ```
 
 ```bash
@@ -76,7 +76,7 @@ curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.
 
 ```bash
 # Upgrade to a specific release
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash -s -- v=3.0.3
 ```
 
 What `upgrade.sh` does, in order:

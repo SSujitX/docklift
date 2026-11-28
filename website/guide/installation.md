@@ -21,11 +21,11 @@ The older `https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh`
 Pin a specific release (see [Releases](https://github.com/SSujitX/docklift/releases)). Pass the version to bash, not in the curl URL:
 
 ```bash
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.3
 ```
 
 ```bash
-curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.3 bash
 ```
 
 Tags may include or omit a leading `v`. Omitting the pin installs latest.
