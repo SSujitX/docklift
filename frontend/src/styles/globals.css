@@ -441,39 +441,78 @@
 [data-sonner-toaster][data-x-position="center"] {
   left: 50% !important;
   transform: translateX(-50%);
-  width: min(100vw - 1.5rem, 26rem) !important;
+  width: min(100vw - 2rem, 25rem) !important;
 }
 
+/*
+ * Toasts: one fixed dark surface in both themes, bottom centre. It reads as a
+ * layer above the page in light and dark alike, so a result is never missed.
+ * Colours are literal for that reason; status is carried by the icon only.
+ */
 [data-sonner-toast].docklift-toast {
-  animation: docklift-toast-in 140ms ease-out;
+  width: 100%;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid hsl(213 12% 22%);
+  border-radius: 10px;
+  background: hsl(213 18% 11%);
+  color: hsl(210 14% 95%);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 20px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05),
+    0 2px 6px rgb(0 0 0 / 0.18),
+    0 14px 34px -10px rgb(0 0 0 / 0.5);
 }
 
-/* Status colour lives on the icon only; the surface stays neutral. */
-[data-sonner-toast][data-type='success'] [data-icon] {
-  color: hsl(var(--ok));
-}
-[data-sonner-toast][data-type='error'] [data-icon] {
-  color: hsl(var(--danger));
-}
-[data-sonner-toast][data-type='warning'] [data-icon] {
-  color: hsl(var(--warn));
-}
-[data-sonner-toast][data-type='info'] [data-icon] {
-  color: hsl(var(--info));
-}
-[data-sonner-toast][data-type='loading'] [data-icon] {
-  color: hsl(var(--subtle));
+[data-sonner-toast].docklift-toast [data-title] {
+  font-weight: 500;
+  line-height: 20px;
+  text-wrap: pretty;
 }
 
-@keyframes docklift-toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+[data-sonner-toast].docklift-toast [data-description] {
+  margin-top: 1px;
+  color: hsl(212 10% 68%);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-wrap: pretty;
+}
+
+[data-sonner-toast].docklift-toast [data-icon] {
+  margin: 2px 0 0;
+  align-self: flex-start;
+}
+[data-sonner-toast].docklift-toast[data-type='success'] [data-icon] {
+  color: hsl(152 52% 54%);
+}
+[data-sonner-toast].docklift-toast[data-type='error'] [data-icon] {
+  color: hsl(4 82% 68%);
+}
+[data-sonner-toast].docklift-toast[data-type='warning'] [data-icon] {
+  color: hsl(38 88% 60%);
+}
+[data-sonner-toast].docklift-toast[data-type='info'] [data-icon] {
+  color: hsl(214 84% 72%);
+}
+[data-sonner-toast].docklift-toast[data-type='loading'] [data-icon] {
+  color: hsl(212 10% 68%);
+}
+
+[data-sonner-toast].docklift-toast [data-button] {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: hsl(210 14% 95%);
+  color: hsl(213 18% 11%);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+[data-sonner-toast].docklift-toast [data-button][data-cancel] {
+  background: hsl(213 12% 20%);
+  color: hsl(210 14% 95%);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -284,15 +284,15 @@ export function SystemOverview() {
 
       if (!res.ok) throw new Error(data.error || "Purge failed");
 
-      // Show detailed success message with memory savings if available
-      let message = "Server resources purged successfully.";
+      // What was done, in a line; the server's "not touched" notes (marked ○) stay out of the toast.
+      const done = ((data.details as string[] | undefined) ?? [])
+        .filter((line) => !line.startsWith("○"))
+        .map((line) => line.replace(/^✓s*/, ""));
       if (data.memorySaved && data.memorySaved !== "0%") {
-        message += ` Memory reduced: ${data.memoryBefore}% → ${data.memoryAfter}% (${data.memorySaved} saved)`;
+        done.unshift(`Memory ${data.memoryBefore}% → ${data.memoryAfter}%`);
       }
-
-      toast.success(message, {
-        description: data.details?.join(" • ") || undefined,
-        duration: 5000,
+      toast.success("Purge complete", {
+        description: done.join(" · ") || undefined,
       });
 
       fetchStats();
