@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppProviders } from "./AppProviders";
 import { AppShell } from "./AppShell";
 import { ProtectedLayout } from "./ProtectedLayout";
+import { RouteError } from "./RouteError";
 
 const DOCS_URL = "https://docklift.dev";
 
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
   {
     path: "/",
     element: <Root />,
+    errorElement: <RouteError />,
     children: [
       // Sign-in and setup render without the shell — there is no session yet.
       {
