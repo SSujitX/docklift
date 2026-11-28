@@ -1,3 +1,22 @@
+## [3.0.2](https://github.com/SSujitX/docklift/compare/v3.0.1...v3.0.2) (2026-11-28)
+
+### Features
+
+- **ui:** jump-to-latest button on build output and the terminal ([9f175c2](https://github.com/SSujitX/docklift/commit/9f175c27d68ab507882b5bf25720fa3d96b57a82))
+- **ui:** highlight the account avatar with the brand colour and a ring ([efd9579](https://github.com/SSujitX/docklift/commit/efd9579f88c46bbf1889ecc38205f9fa0efb4e6e))
+- **ui:** bottom-centre toasts on one dark surface, shorter purge message ([b9d8121](https://github.com/SSujitX/docklift/commit/b9d81219dc6a5955701a9563959817a07483e432))
+
+### Bug Fixes
+
+- **server:** keep list order stable for rows created in the same millisecond ([2802b5e](https://github.com/SSujitX/docklift/commit/2802b5e1478a9829a1d6bd06f2374e866683b79d))
+- **ui:** let the service domain input fill the row ([0ad35c2](https://github.com/SSujitX/docklift/commit/0ad35c2d7ffb4bddbf389d0daf394c0059143f0b))
+- **ui:** reload tabs left open across an upgrade instead of showing a raw error ([e03267f](https://github.com/SSujitX/docklift/commit/e03267ff6bb6e3a5f26a41f3e1f7a5c81a81cf0c))
+- **ui:** remember the GitHub star count so reloads do not hit the API rate limit ([c7ac56d](https://github.com/SSujitX/docklift/commit/c7ac56dd86906612ff11d5d23ca487642820bca2))
+
+### Build and CI
+
+- **release:** group release notes by category with bold scopes ([8cc838b](https://github.com/SSujitX/docklift/commit/8cc838b996f864f03cc03bc92e84b10980270d73))
+
 ## [3.0.1](https://github.com/SSujitX/docklift/compare/v3.0.0...v3.0.1) (2026-11-28)
 
 ### Bug Fixes
