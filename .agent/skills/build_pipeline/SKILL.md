@@ -6,7 +6,10 @@ description: Guide to the Dockerfile, Docker Compose, the Makefile and the CI wo
 # Build & CI Pipeline Guide
 
 Docklift ships as one image (`docklift-backend`, built from the root `Dockerfile`) plus two stock
-images (nginx, certbot), run by `docker-compose.yml` as three containers.
+images (nginx, certbot), run by `docker-compose.yml` as three containers. The Release workflow
+publishes the same image, built for linux/amd64 and linux/arm64, as
+`ghcr.io/ssujitx/docklift:X.Y.Z` (and `latest`); `install.sh` / `upgrade.sh` pull it and tag it
+`docklift-backend`, so compose starts it without a build (see "Prebuilt release image" below).
 
 Do not confuse the two build systems:
 
@@ -100,7 +103,7 @@ FROM alpine:3.24.4                                                # runtime
   stage gets the same value (`DOCKLIFT_APP_VERSION`, else `vite.config.ts` reads `VERSION`).
   Both stages run on the build platform and cross-compile for `TARGETOS`/`TARGETARCH`
   (linux/amd64, linux/arm64), so multi-arch builds do not emulate Go or Bun.
-- **runtime** (`alpine:3.24.4`): `apk add ca-certificates tzdata docker-cli docker-cli-buildx
+- **runtime** (`alpine:3.24.4`, the target platform; under QEMU for a cross-arch build): `apk add ca-certificates tzdata docker-cli docker-cli-buildx
   docker-cli-compose git bash procps util-linux`, the Railpack binary, and `/usr/local/bin/docklift`.
   Runs as root. `ENV PORT=8000 DATABASE_URL=file:/app/data/docklift.db`, `EXPOSE 8000`,
   `HEALTHCHECK` on `/api/health`, `ENTRYPOINT ["/usr/local/bin/docklift"]`, `CMD ["serve"]`
@@ -119,6 +122,31 @@ FROM alpine:3.24.4                                                # runtime
 >   `go:embed`. A plain `go build` without copying `frontend/dist` into `server/web/dist` embeds only
 >   the placeholder `index.html`.
 
+## Prebuilt release image (`ghcr.io/ssujitx/docklift`)
+
+- Built by `release.yml` (`docker/build-push-action`, QEMU only for the arm64 runtime stage) with
+  `--build-arg VERSION=X.Y.Z`; labels `org.opencontainers.image.source` (links the GHCR package to
+  the repo), `.version`, `.revision`, `.licenses`, plus the same as `index:` annotations. Tags:
+  `X.Y.Z` and `latest`.
+- `install.sh` / `upgrade.sh` (`release_image_use`, the same block in both): for a `vX.Y.Z` target,
+  when the checked-out `docker compose config --images` lists `docklift-backend`, `docker pull -q`
+  the image (15-minute cap), require label `org.opencontainers.image.version` = X.Y.Z, `docker tag`
+  it `docklift-backend`, untag the `ghcr.io` name. Then `docker compose up` uses it (compose builds
+  only when the image is missing or with `--build`). No swap file and no RAM hint on that path.
+- Any failure (private or missing package: an unauthenticated pull is denied; no image for the
+  architecture; registry unreachable; older release; wrong version label) prints one line
+  `No prebuilt image for vX.Y.Z (<reason>): building from source instead.` and runs
+  `docker compose build` as before.
+- Always from source: `DOCKLIFT_BUILD_FROM_SOURCE=1`, `DOCKLIFT_CI_LOCAL=true`, `install-dev.sh`,
+  an `upgrade.sh` target that is not a release tag (origin/master).
+- `upgrade.sh` rollback is unchanged: the running image is tagged `docklift-backend:pre-upgrade`
+  before the pull, and the rollback tags it back. `docker compose build` on a server still replaces
+  the pulled image with a local build.
+- `uninstall.sh` also removes any leftover `ghcr.io/ssujitx/docklift:*` tag.
+- The package must be **public** for anonymous pulls (one-time: GitHub → profile → Packages →
+  `docklift` → Package settings → Change visibility → Public). While it is private, every install
+  falls back to the source build.
+
 ## Makefile
 
 `make build` (dashboard + binary into `bin/docklift`), `make server` (binary only, placeholder
@@ -128,7 +156,7 @@ dashboard), `make test`, `make contract`, `make frontend`, `make lint`, `make vu
 
 ## CI (`.github/workflows/`)
 
-`ci.yml` (push to master and pull requests, `website/**` ignored) has these jobs:
+`ci.yml` (push to master, pull requests and manual runs, `website/**` ignored) has these jobs:
 
 | Job | What it runs |
 |-----|--------------|
@@ -141,8 +169,8 @@ dashboard), `make test`, `make contract`, `make frontend`, `make lint`, `make vu
 `install.yml` (push, pull request, manual, callable) runs `install.sh` on a clean runner, then
 `upgrade.sh` over it, in two scenarios: `fresh` (this commit) and `from-release` (latest GitHub
 release upgraded to this commit). The `fresh` scenario also runs the end-to-end suite
-(`tests/e2e`, see its README) against the install. `release.yml` and `docs.yml` are covered in
-`release_process`.
+(`tests/e2e`, see its README) against the install. `release.yml` (which refuses to release a commit without a green
+CI and Install run, `scripts/release-ci-gate.sh`) and `docs.yml` are covered in `release_process`.
 
 All third-party actions are pinned by commit SHA. Keep `actions/checkout` at v7 in every workflow (the shell job
 greps for it).

@@ -197,10 +197,15 @@ Per-project failures produce `[ERROR]` lines and the stream ends as incomplete, 
 
 | Script | Purpose |
 |--------|---------|
-| `install.sh` | Production install into `/opt/docklift` (default **latest** release). Pin with `bash -s -- v=X.Y.Z` or `DOCKLIFT_VERSION`. Fails closed if the release tag cannot be resolved. Waits for health, prints `Dashboard: http://SERVER_IP:8080` and the **setup code** from `data/.bootstrap-secret`. Removes obsolete 2.x containers (`docklift-frontend`, `docklift-nginx`). |
-| `install-dev.sh` | Same, from `master` |
-| `upgrade.sh` | Stops the backend, takes an SQLite backup (`sqlite3 .backup`, or a file copy with the backend stopped), tags the running image `docklift-backend:pre-upgrade`, rebuilds, health-checks `/api/health`, and rolls back (tagged images plus database restore) on failure. Migrates a 2.x layout to the Go backend and removes the obsolete containers and the `docklift-frontend` image once the new backend is healthy. |
+| `install.sh` | Production install into `/opt/docklift` (default **latest** release). Pin with `bash -s -- v=X.Y.Z` or `DOCKLIFT_VERSION`. Fails closed if the release tag cannot be resolved. Pulls the release's prebuilt image `ghcr.io/ssujitx/docklift:X.Y.Z` and tags it `docklift-backend`; builds from source (temporary swap on small hosts) when the pull fails or with `DOCKLIFT_BUILD_FROM_SOURCE=1`. Waits for health, prints `Dashboard: http://SERVER_IP:8080` and the **setup code** from `data/.bootstrap-secret`. Removes obsolete 2.x containers (`docklift-frontend`, `docklift-nginx`). |
+| `install-dev.sh` | Same, from `master`, always built from source |
+| `upgrade.sh` | Stops the backend, takes an SQLite backup (`sqlite3 .backup`, or a file copy with the backend stopped), tags the running image `docklift-backend:pre-upgrade`, pulls the release's prebuilt image (or rebuilds from source, same rules as `install.sh`), health-checks `/api/health`, and rolls back (tagged images plus database restore) on failure. Migrates a 2.x layout to the Go backend and removes the obsolete containers and the `docklift-frontend` image once the new backend is healthy. |
 | `uninstall.sh` | Removes Docklift containers, images, volumes, networks, build cache and `/opt/docklift`, restricted to Docklift-owned resources (`docklift*`, `dl_*`, `dl-*`, `dl-net-*`, `com.docklift.*` labels). Never a host-wide prune, never Docker Engine or git. |
+
+Users run the scripts attached to the latest GitHub Release:
+`curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash` (same for
+`upgrade.sh`, `uninstall.sh`). The `raw.githubusercontent.com/.../master/...` URLs still work (the files
+stay in the repo); `install-dev.sh` is only published that way.
 
 The Docker `HEALTHCHECK` calls `GET /api/health` (public), which returns `{ status, timestamp, version, instanceId }`; the dashboard uses `instanceId` to detect restarts. It runs on loopback inside the container, so "Only allow access through the domain" does not affect it; direct clients of `:8080` get only `{"status":"ok"}` while that is on.
 

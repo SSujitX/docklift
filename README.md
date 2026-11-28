@@ -71,14 +71,16 @@ Host monitoring:
 ## Requirements
 
 - A Linux server (amd64 or arm64) with root access and ports `80`, `443` and `8080` reachable.
-- Memory: 1 GB RAM is the minimum, 2 GB or more is recommended. The installer and `upgrade.sh`
-  build the Docklift image on the server, which needs about 2 GB of RAM + swap at its peak. On a
-  smaller host they add a temporary swap file (`/var/tmp/docklift-build.swap`) for the build and
-  remove it when they exit; `/etc/fstab` and existing swap are not touched. The build is slower
-  then, and building your own apps on a 1 GB server can still run out of memory. Set
+- Memory: 1 GB RAM is the minimum, 2 GB or more is recommended (building your own apps on a 1 GB
+  server can run out of memory). The installer and `upgrade.sh` pull the release's prebuilt image
+  (`ghcr.io/ssujitx/docklift`, amd64 and arm64), which needs no extra memory. When they build the
+  image on the server instead (no prebuilt image for that release or architecture, the registry is
+  unreachable, or `DOCKLIFT_BUILD_FROM_SOURCE=1`), the build needs about 2 GB of RAM + swap at its
+  peak: on a smaller host they add a temporary swap file (`/var/tmp/docklift-build.swap`) for the
+  build and remove it when they exit; `/etc/fstab` and existing swap are not touched. Set
   `DOCKLIFT_NO_SWAP=1` to skip the swap file.
-- Disk: at least 5 GB free for Docker, the build and its cache (10 GB or more once you deploy
-  apps), plus about 2 GB while the temporary swap file exists.
+- Disk: at least 5 GB free for Docker and the image (10 GB or more once you deploy apps), plus
+  about 2 GB while a temporary swap file exists.
 - Docker Engine and git. The installer installs both if they are missing.
 - For HTTPS: a domain whose A record points at the server.
 
@@ -89,22 +91,29 @@ control, not on a shared host.
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash
 ```
 
-The installer clones the latest release into `/opt/docklift`, builds the image, starts the stack
-and prints the dashboard URL and a setup code. It shows a progress bar and the running step; if a
+That URL is the `install.sh` attached to the latest release, the one tested with it. (The older
+`https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh` still works; it is the copy on
+`master`.)
+
+The installer clones the latest release into `/opt/docklift`, pulls the release's prebuilt image
+(`ghcr.io/ssujitx/docklift:X.Y.Z`) or, when that is not available, builds it from source on the
+server (a one-line note says so), starts the stack and prints the dashboard URL and a setup code. It shows a progress bar and the running step; if a
 step fails it prints the last lines of that step's output and the full log
 (`/var/log/docklift-install.log`). To install a specific release, pass the version to
 bash (not in the URL):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.2
 # or
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
 ```
 
-`DOCKLIFT_INSTALL_DIR` changes the install directory. `install-dev.sh` installs unreleased code
+`DOCKLIFT_INSTALL_DIR` changes the install directory. `DOCKLIFT_BUILD_FROM_SOURCE=1` builds the
+image on the server even when the release has a prebuilt one
+(`curl … | sudo DOCKLIFT_BUILD_FROM_SOURCE=1 bash`). `install-dev.sh` installs unreleased code
 from `master`; do not use it for production. Installing an older tag with `install.sh` does not take
 the database snapshot that `upgrade.sh` takes, so back up first.
 
@@ -255,12 +264,13 @@ Every tool call runs through the normal API with the token's permissions. See th
 ### Upgrade
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 # a specific release:
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash -s -- v=3.0.2
 ```
 
-`upgrade.sh` snapshots the database and nginx confs, builds the new image while nginx-proxy keeps
+`upgrade.sh` snapshots the database and nginx confs, pulls the release's prebuilt image (or builds it
+from source when there is none, or with `DOCKLIFT_BUILD_FROM_SOURCE=1`) while nginx-proxy keeps
 serving your apps, swaps the backend, waits for `/api/health`, and rolls back automatically if
 anything fails after the backend was stopped. The log is `/opt/docklift/upgrade.log`. Data and your
 app containers are kept.
@@ -268,7 +278,7 @@ app containers are kept.
 ### Uninstall
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/uninstall.sh | sudo bash -s -- -y
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/uninstall.sh | sudo bash -s -- -y
 ```
 
 This removes every Docklift container, image, volume and network, the build cache, and
@@ -310,6 +320,11 @@ All variables are optional. Put them in `/opt/docklift/.env` (Compose reads it) 
 | `INTERNAL_API_SECRET` | generated | Unused since 3.0; still read and stored so a rollback to 2.1.x works. |
 | `TRUSTED_PROXIES` | loopback and nginx-proxy | Peers whose `X-Forwarded-*` headers are believed. See [Security](#security). |
 | `DOCKLIFT_BUILD_VERSION` | root `VERSION` file | Version stamped into the image when building from a clone. |
+
+`install.sh` and `upgrade.sh` read a few variables of their own from the environment (not `.env`):
+`DOCKLIFT_VERSION` (release to install), `DOCKLIFT_INSTALL_DIR` (default `/opt/docklift`),
+`DOCKLIFT_BUILD_FROM_SOURCE=1` (build the image on the server instead of pulling
+`ghcr.io/ssujitx/docklift`) and `DOCKLIFT_NO_SWAP=1` (no temporary swap file for that build).
 
 The backend also reads `DATABASE_URL`, `DATA_PATH`, `DEPLOYMENTS_PATH`, `BACKUP_PATH`,
 `NGINX_CONF_PATH`, `LETSENCRYPT_PATH`, `DOCKER_NETWORK`, `CERTBOT_CONTAINER`,
@@ -362,7 +377,7 @@ Versions are the ones in `server/go.mod`, `frontend/package.json`, `Dockerfile` 
 | Frontend | React 19.3, Vite 8.4 (Rolldown), TypeScript 7.0 (native `tsc`), Tailwind CSS 4.3, Radix UI, React Router 7, Monaco editor, xterm.js 6, lucide, sonner. Built by Bun 1.4.5 and embedded in the Go binary with `go:embed`. |
 | Edge | nginx 1.30.8 (reverse proxy), certbot v5.10.0 (Let's Encrypt) |
 | Runtime | 3 containers: `docklift-backend` (alpine 3.24 image with the docker CLI, git, bash, Railpack), `docklift-nginx-proxy`, `docklift-certbot` |
-| Tooling | GitHub Actions (gofmt, go vet, go test, govulncheck, contract suite, frontend typecheck/build/audit, image build, install and upgrade test, end-to-end suite), manual Release workflow (root `VERSION`), VitePress docs |
+| Tooling | GitHub Actions (gofmt, go vet, go test, govulncheck, contract suite, frontend typecheck/build/audit, image build, install and upgrade test, end-to-end suite), manual Release workflow (root `VERSION`, CI gate, multi-arch image on GHCR), VitePress docs |
 
 The Go server lives in `server/` (`cmd/docklift` for the entry point, `internal/` for the packages).
 SQL migrations are embedded and applied at start. The database keeps Prisma's `_prisma_migrations`
@@ -503,11 +518,13 @@ install.sh upgrade.sh uninstall.sh install-dev.sh scripts/
 ### Releases
 
 The root `VERSION` file is the single source of the version. A release is a manual run of the
-**Release** workflow (GitHub Actions, after CI and Install are green) with a `bump` of `patch`,
-`minor`, `major` or `current` (release `VERSION` as it is) and an optional `dry_run`. It syncs every
-copy of the version (`scripts/sync-version.sh`), adds a `CHANGELOG.md` section listing the commits
-since the previous tag, commits `chore(release): vX.Y.Z`, tags `vX.Y.Z`, publishes the GitHub
-Release "Docklift vX.Y.Z" and deploys the docs. After changing `VERSION` by hand, run
+**Release** workflow (GitHub Actions) with a `bump` of `patch`, `minor`, `major` or `current`
+(release `VERSION` as it is) and an optional `dry_run`. It refuses to start unless CI and Install
+passed for the commit (`skip_ci_check` overrides that, for emergencies). It syncs every copy of the
+version (`scripts/sync-version.sh`), adds a `CHANGELOG.md` section listing the commits since the
+previous tag, builds the image for linux/amd64 and linux/arm64, commits `chore(release): vX.Y.Z`,
+tags `vX.Y.Z`, pushes `ghcr.io/ssujitx/docklift:X.Y.Z` (and `latest`), publishes the GitHub Release
+"Docklift vX.Y.Z" with `install.sh`, `upgrade.sh` and `uninstall.sh` attached, and deploys the docs. After changing `VERSION` by hand, run
 `./scripts/sync-version.sh`; CI fails on drift.
 See [commands.md](commands.md#6-version-check--release).
 
@@ -524,7 +541,8 @@ See [commands.md](commands.md#6-version-check--release).
 | "A deployment is already running" | Cancel the running build first; deploys are serialized per project. |
 | Deploy refused: service name is reserved | Names starting with `docklift` belong to Docklift; rename the directory with the Dockerfile. |
 | Login rate limits hit everyone behind a proxy | Add the proxy to `TRUSTED_PROXIES`. |
-| Install or upgrade build "ran out of memory" (exit 137, `Killed`) | Less than ~2 GB RAM + swap and no room for the temporary swap file: free disk space or add swap, then rerun. See [Requirements](#requirements). |
+| Install or upgrade build "ran out of memory" (exit 137, `Killed`) | It built from source (no prebuilt image could be pulled; the line before the build says why) with less than ~2 GB RAM + swap and no room for the temporary swap file: free disk space or add swap, then rerun. See [Requirements](#requirements). |
+| "No prebuilt image for vX.Y.Z (…): building from source instead." | Not an error. The release has no image for this server (older release, unsupported architecture) or `ghcr.io` was not reachable; the source build gives the same result, only slower. |
 
 Logs: `docker logs docklift-backend -f`, `docker logs docklift-nginx-proxy -f`,
 `docker logs docklift-certbot -f`; app containers are named `dl_<project>_<id>_<service>`

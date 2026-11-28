@@ -59,7 +59,7 @@ Useful for migrating to a new VPS before creating users:
 ## Related commands
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 ```
 
 Upgrade takes its own snapshot path; UI backups remain the portable archive for server migration.

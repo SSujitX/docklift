@@ -7,23 +7,31 @@ Install Docklift on any Linux VPS with Docker. Production installs land under `/
 Latest GitHub release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash
 ```
+
+This runs the `install.sh` attached to the latest release. It clones that release into `/opt/docklift` and pulls its prebuilt image (`ghcr.io/ssujitx/docklift:X.Y.Z`, linux/amd64 and linux/arm64), so nothing is compiled on the server. If the image cannot be pulled (an older release, another architecture, the registry unreachable), it builds the image from source instead and prints one line saying why; that build needs about 2 GB of RAM + swap, and on smaller hosts the installer adds a temporary swap file (`DOCKLIFT_NO_SWAP=1` skips it). To always build from source:
+
+```bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_BUILD_FROM_SOURCE=1 bash
+```
+
+The older `https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh` URL still works (it is the copy on `master`).
 
 Pin a specific release (see [Releases](https://github.com/SSujitX/docklift/releases)). Pass the version to bash, not in the curl URL:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.2
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
 ```
 
 Tags may include or omit a leading `v`. Omitting the pin installs latest.
 
 ::: warning
-Pinning or downgrading with `install.sh` rebuilds that tag and does **not** run `upgrade.sh`'s DB snapshot. Prefer `upgrade.sh` to move forward; backup before installing an older tag.
+Pinning or downgrading with `install.sh` reinstalls that tag and does **not** run `upgrade.sh`'s DB snapshot. Prefer `upgrade.sh` to move forward; backup before installing an older tag.
 :::
 
 ### After install
@@ -65,10 +73,10 @@ docker compose up -d
 
 ## Upgrade (preserves data)
 
-Safe upgrade to the latest GitHub release. Keeps the database, projects, and user app containers; takes an auto-backup and can roll back on build/health failure.
+Safe upgrade to the latest GitHub release. Keeps the database, projects, and user app containers; takes an auto-backup, pulls the release's prebuilt image (or builds it from source when there is none), and rolls back on a build or health failure.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 ```
 
 | Preserved | Notes |
@@ -81,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh 
 ## Uninstall (destructive)
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/SSujitX/docklift/master/uninstall.sh" | sudo bash -s -- -y
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/uninstall.sh | sudo bash -s -- -y
 ```
 
 This removes every Docklift container, image, volume and network, the build cache, and `/opt/docklift` (database, deployments, backups, certificates). Other Docker workloads on the same host are left alone, as are Docker Engine and git.
@@ -134,7 +142,7 @@ The SQLite file defaults to `data/docklift.db`. Migrations are embedded in the b
 Run the new `upgrade.sh` from GitHub:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 ```
 
 - The old `docklift-frontend` and `docklift-nginx` containers and the `docklift-frontend` image are removed. The stack is now `docklift-backend`, `docklift-nginx-proxy`, and `docklift-certbot`.

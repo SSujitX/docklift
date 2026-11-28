@@ -3,7 +3,7 @@ import { ref } from "vue";
 import ChangelogPreview from "./ChangelogPreview.vue";
 
 const INSTALL =
-  "curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash";
+  "curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash";
 
 const copied = ref(false);
 

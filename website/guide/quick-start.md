@@ -7,7 +7,7 @@ Short path from a fresh VPS to a live app with a domain.
 On Ubuntu/Debian with Docker:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash
 ```
 
 The installer prints something like:
@@ -70,5 +70,5 @@ Prefer domains over raw `SERVER_IP:5500`-style URLs. Host ports (`5500`–`5600`
 ## Upgrade later
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 ```

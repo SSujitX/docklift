@@ -18,17 +18,22 @@ Run Compose commands from `/opt/docklift` on production installs (or your clone 
 
 ```bash
 # Fresh install — latest GitHub release
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash
 ```
 
 ```bash
 # Fresh install — pin a release (argv)
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo bash -s -- v=3.0.2
 ```
 
 ```bash
 # Same pin via env
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_VERSION=3.0.2 bash
+```
+
+```bash
+# Build the image on this server instead of pulling ghcr.io/ssujitx/docklift
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/install.sh | sudo DOCKLIFT_BUILD_FROM_SOURCE=1 bash
 ```
 
 ```bash
@@ -66,19 +71,19 @@ docker ps --filter name=docklift --filter name=dl_
 
 ```bash
 # Safe upgrade to the latest release (keeps data + user app containers)
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 ```
 
 ```bash
 # Upgrade to a specific release
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash -s -- v=3.0.2
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash -s -- v=3.0.2
 ```
 
 What `upgrade.sh` does, in order:
 
 1. Tags the running images `docklift-backend:pre-upgrade` (and `docklift-frontend:pre-upgrade` on 2.1.x), stops the backend and verifies it stopped, then snapshots the database to `backups/docklift_<stamp>.db.bak` and `nginx-proxy/conf.d` to `backups/nginx-conf_<stamp>.tar.gz`.
 2. Checks out the release tag.
-3. Builds the new `docklift-backend` image while `nginx-proxy` keeps serving app domains.
+3. Pulls the release's prebuilt image `ghcr.io/ssujitx/docklift:X.Y.Z` and tags it `docklift-backend` while `nginx-proxy` keeps serving app domains. When it cannot be pulled (older release, unsupported architecture, registry unreachable) or `DOCKLIFT_BUILD_FROM_SOURCE=1` is set, it builds `docklift-backend` from source instead and says so in one line.
 4. Removes the 2.1.x `docklift-frontend` and `docklift-nginx` containers (the Go backend now serves the dashboard on `:8080`) and starts the stack.
 5. Waits up to 180 s for `/api/health` with every service running.
 6. Removes the obsolete `docklift-frontend` image.
@@ -91,7 +96,7 @@ Use the new `upgrade.sh` from GitHub as shown above. The dashboard's **Upgrade**
 
 ```bash
 # Full uninstall (destructive — deletes Docklift data)
-curl -fsSL "https://raw.githubusercontent.com/SSujitX/docklift/master/uninstall.sh" | sudo bash -s -- -y
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/uninstall.sh | sudo bash -s -- -y
 ```
 
 ```bash
@@ -99,7 +104,9 @@ curl -fsSL "https://raw.githubusercontent.com/SSujitX/docklift/master/uninstall.
 curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/install-dev.sh | sudo bash
 ```
 
-All install, upgrade, and uninstall scripts honour `DOCKLIFT_INSTALL_DIR` (default `/opt/docklift`).
+All install, upgrade, and uninstall scripts honour `DOCKLIFT_INSTALL_DIR` (default `/opt/docklift`). `install.sh` and `upgrade.sh` also read `DOCKLIFT_VERSION`, `DOCKLIFT_BUILD_FROM_SOURCE=1` (never pull the prebuilt image) and `DOCKLIFT_NO_SWAP=1` (no temporary swap file for a source build).
+
+The `releases/latest/download/…` URLs serve the scripts attached to the latest release, the ones tested with it. The older `https://raw.githubusercontent.com/SSujitX/docklift/master/…` URLs still work and serve the copies on `master`; `install-dev.sh` is only published there.
 
 ## 3. Logs (all services)
 
@@ -234,11 +241,13 @@ The root `VERSION` file is the single source of the version. Releases are a **ma
 ```bash
 # 1) Commit with conventional messages on master (the subjects become the changelog lines)
 git commit -m "fix(deploy): description"
-# 2) Push — wait for CI + Install (Ubuntu) to go green
+# 2) Push — wait for CI + Install (Ubuntu) to go green (Release refuses to start otherwise)
 # 3) GitHub → Actions → "Release" → Run workflow: pick bump, run with dry_run first to preview
-# Release bumps VERSION, syncs the copies, adds the CHANGELOG.md section, commits
-# chore(release): vX.Y.Z, tags vX.Y.Z, publishes the GitHub Release "Docklift vX.Y.Z",
-# then deploys Docs (changelog on docklift.dev). Do not edit released CHANGELOG.md sections by hand.
+# Release checks CI + Install for the commit, bumps VERSION, syncs the copies, adds the
+# CHANGELOG.md section, builds the image (amd64 + arm64), commits chore(release): vX.Y.Z,
+# tags vX.Y.Z, pushes ghcr.io/ssujitx/docklift:X.Y.Z (+ latest), publishes the GitHub Release
+# "Docklift vX.Y.Z" with install.sh / upgrade.sh / uninstall.sh attached, then deploys Docs
+# (changelog on docklift.dev). Do not edit released CHANGELOG.md sections by hand.
 ```
 
 | `bump` | Demo (`3.0.0` →) |
@@ -248,8 +257,10 @@ git commit -m "fix(deploy): description"
 | `major` | `4.0.0` |
 | `current` | `3.0.0`: releases `VERSION` as it is (after you changed it in a commit); fails if the tag exists |
 
-`dry_run` does everything except the commit, tag, push, GitHub Release and Docs, and prints the diff
-and the release notes.
+`dry_run` runs the CI check, the bump, the notes and the image build for both platforms, and prints
+the diff and the release notes; it skips the commit, tag, push, image push, GitHub Release and Docs.
+`skip_ci_check` (off by default) releases without the CI / Install check: emergencies only. If the
+image or GitHub Release job fails after the tag was pushed, use **Re-run failed jobs** on that run.
 
 SemVer reminder: **patch** = bug fix / small change, **minor** = new feature, **major** = breaking change.
 
@@ -266,7 +277,7 @@ Files: [`VERSION`](https://github.com/SSujitX/docklift/blob/master/VERSION) · [
 ### After a release on a server
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/SSujitX/docklift/master/upgrade.sh | sudo bash
+curl -fsSL https://github.com/SSujitX/docklift/releases/latest/download/upgrade.sh | sudo bash
 ```
 
 ## 7. Projects & containers
